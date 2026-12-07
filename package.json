@@ -1,0 +1,10 @@
+{
+  "name": "sudoremont-trainer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check:rubrics": "node tools/check-rubrics.mjs",
+    "check:practical": "node tools/check-practical.mjs",
+    "test": "node tools/check-rubrics.mjs && node tools/check-practical.mjs"
+  }
+}

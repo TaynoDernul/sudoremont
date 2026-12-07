@@ -1,0 +1,6 @@
+# не публикуется: исходные материалы кафедры, заметки проекта, локальные настройки
+sources/
+CLAUDE.md
+data/answers.md
+.claude/
+node_modules/
