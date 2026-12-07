@@ -1,6 +1,6 @@
 // Service worker: приложение и данные кэшируются при первом открытии и дальше работают без сети.
 // При выпуске новой версии увеличьте VERSION — старый кэш удалится.
-const VERSION = 'sr-v3';
+const VERSION = 'sr-v4';
 const ASSETS = [
   './',
   'index.html',

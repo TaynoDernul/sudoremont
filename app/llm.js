@@ -17,7 +17,7 @@ export const PROVIDERS = {
   openai: { label: 'OpenAI', base: 'https://api.openai.com/v1', keyHint: 'platform.openai.com → API keys', model: 'gpt-5-mini' },
   openrouter: { label: 'OpenRouter (любые модели)', base: 'https://openrouter.ai/api/v1', keyHint: 'openrouter.ai → Keys', model: 'anthropic/claude-sonnet-5.5' },
   deepseek: { label: 'DeepSeek', base: 'https://api.deepseek.com/v1', keyHint: 'platform.deepseek.com → API keys', model: 'deepseek-chat' },
-  gemini: { label: 'Google Gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', keyHint: 'aistudio.google.com → Get API key', model: 'gemini-2.5-flash' },
+  gemini: { label: 'Google Gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', keyHint: 'aistudio.google.com → Get API key (бесплатно, лимит — в разделе Rate Limit)', model: 'gemini-3.5-flash-lite' },
   custom: { label: 'Другой OpenAI-совместимый', base: '', keyHint: 'Адрес API и ключ вашего сервиса', model: '' },
 };
 
