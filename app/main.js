@@ -4,6 +4,7 @@
 import { md, esc } from './md.js';
 import * as store from './store.js';
 import { PROVIDERS, loadAI, saveAI, clearAI, aiReady, resolveModel, gradeTheory, testConnection } from './llm.js';
+import { speechSupported, startDictation, stopDictation } from './voice.js';
 import { scoreAnswer } from '../src/rubric.js';
 import { generateTask, checkAnswer, methodOptions, solveTask, TASK_TITLES } from '../src/practical.js';
 
@@ -53,6 +54,7 @@ function statBadge(key) {
 }
 
 function render(html, title) {
+  stopDictation();
   app.innerHTML = html;
   document.title = title ? `${title} — Судоремонт` : 'Судоремонт — тренажёр';
   window.scrollTo(0, 0);
@@ -195,7 +197,11 @@ function theoryScreen(s, item, head) {
     <div class="crumbs">Вопрос ${q.id} · ${esc(topicOf(q.id))}</div>
     <h2 tabindex="-1">${esc(q.question)}</h2>
     <label for="answer">Ваш ответ</label>
-    <textarea id="answer" rows="10" placeholder="Своими словами: определения, классификации, цифры и нормы. На телефоне можно диктовать с клавиатуры.">${esc(draft.text)}</textarea>
+    <textarea id="answer" rows="10" placeholder="Своими словами: определения, классификации, цифры и нормы.${speechSupported ? ' Можно надиктовать — кнопка «Говорить».' : ' На телефоне можно диктовать с клавиатуры.'}">${esc(draft.text)}</textarea>
+    ${speechSupported ? `<div class="mic-row" id="mic-row">
+      <button type="button" class="btn mic" id="mic" aria-pressed="false">🎤 Говорить</button>
+      <span class="hint" id="mic-status" aria-live="polite">Нажмите и отвечайте вслух; текст можно поправить перед проверкой.</span>
+    </div>` : ''}
     <div class="actions" id="ask">
       <button class="btn primary" id="check">Проверить</button>
       <button class="btn ghost" id="reveal">Не знаю — показать эталон</button>
@@ -205,8 +211,11 @@ function theoryScreen(s, item, head) {
   `, `Вопрос ${q.id}`);
   const ta = app.querySelector('#answer');
   ta.addEventListener('input', () => store.saveDraft(item, { ...draft, text: ta.value }));
+  bindMic(ta, (text) => store.saveDraft(item, { ...draft, text }));
 
   const showResult = (res, fresh = false) => {
+    stopDictation();
+    if (app.querySelector('#mic-row')) app.querySelector('#mic-row').hidden = true;
     ta.readOnly = true;
     app.querySelector('#ask').hidden = true;
     app.querySelector('#result').innerHTML = theoryResultHtml(res, q) + `<div class="actions">${nextButtons(s)}</div>`;
@@ -232,6 +241,25 @@ function theoryScreen(s, item, head) {
     showResult(res);
   });
   if (draft.result) showResult(draft.result);
+}
+
+function bindMic(ta, onText) {
+  const btn = app.querySelector('#mic');
+  if (!btn) return;
+  const status = app.querySelector('#mic-status');
+  let ctl = null;
+  const onState = ({ listening, interim, error }) => {
+    btn.classList.toggle('on', listening);
+    btn.setAttribute('aria-pressed', String(listening));
+    btn.textContent = listening ? '⏹ Стоп' : '🎤 Говорить';
+    status.className = error ? 'error' : 'hint';
+    status.textContent = error || (listening ? (interim ? `… ${interim}` : 'Слушаю. Говорите, паузы не страшны.') : 'Текст можно поправить перед проверкой.');
+    if (!listening) ctl = null;
+  };
+  btn.addEventListener('click', () => {
+    if (ctl) ctl.stop();
+    else ctl = startDictation(ta, onState, onText);
+  });
 }
 
 function theoryResultHtml(res, q) {
