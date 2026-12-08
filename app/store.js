@@ -45,6 +45,20 @@ export const resetStats = () => localStorage.removeItem(STATS_KEY);
 export const loadSession = () => read(localStorage, SESSION_KEY, null);
 export const saveSession = (s) => write(localStorage, SESSION_KEY, s);
 
+// ---------- раздел «Учить» ----------
+// sr-learned-v1: ["q3", "t5", …] — что студент отметил как выученное; sr-learn-prefs-v1: { hide: bool }
+
+const LEARNED_KEY = 'sr-learned-v1';
+const LEARN_PREFS_KEY = 'sr-learn-prefs-v1';
+export const learnedSet = () => new Set(read(localStorage, LEARNED_KEY, []));
+export function setLearned(key, on) {
+  const s = learnedSet();
+  if (on) s.add(key); else s.delete(key);
+  write(localStorage, LEARNED_KEY, [...s]);
+}
+export const loadLearnPrefs = () => ({ hide: false, ...read(localStorage, LEARN_PREFS_KEY, {}) });
+export const saveLearnPrefs = (p) => write(localStorage, LEARN_PREFS_KEY, p);
+
 // ---------- черновики ----------
 
 const draftKey = (item) => DRAFT_PREFIX + statKey(item) + (item.seed != null ? `:${item.seed}` : '');

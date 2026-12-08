@@ -98,7 +98,7 @@ small, .small { font-size: 0.875rem; }
 
 /* формы */
 label { font-weight: 600; display: block; margin: 12px 0 6px; }
-textarea, select, input[type="text"], input[type="password"], input[type="url"], input:not([type]), input[inputmode] {
+textarea, select, input[type="text"], input[type="search"], input[type="password"], input[type="url"], input:not([type]), input[inputmode] {
   width: 100%; font: inherit; font-size: 16px; color: var(--ink);
   background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
 }
@@ -194,7 +194,17 @@ code { background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
 .vrr td:first-child { width: 34%; color: var(--muted); }
 
 @media (max-width: 480px) {
-  .top nav a { padding: 8px 8px; }
+  .top nav a { padding: 8px 6px; }
   .brand span { display: none; }
   h1 { font-size: 1.4rem; }
 }
+
+/* раздел «Учить» */
+a.action { text-decoration: none; }
+.learn-opts { margin: 4px 0 8px; }
+.learn-opts label.check { margin: 8px 0; }
+#learn-q { margin-top: 14px; }
+.learned { flex: none; color: var(--ok); font-weight: 800; }
+.recall { text-align: center; padding: 24px 16px; }
+.pager { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 18px 0; }
+.crumbs a { color: inherit; }

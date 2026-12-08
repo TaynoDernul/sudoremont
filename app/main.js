@@ -118,9 +118,10 @@ function home() {
   const weakCount = weakItems().length;
   render(`
     <h1>Технология судоремонта</h1>
-    <p class="muted">Тренажёр к курсовому экзамену: 35 вопросов и 10 задач. Отвечено: ${answered} из 45.</p>
+    <p class="muted">Тренажёр к курсовому экзамену: 35 вопросов и 10 задач. Отвечено: ${answered} из 45, выучено: ${[...store.learnedSet()].filter((k) => /^[qt]\d/.test(k)).length} из 45.</p>
     <div class="grid">
       ${resume}
+      <a class="action" href="#/learn"><b>Учить ответы</b><span>Эталоны по темам, поиск, режим карточек</span></a>
       <button class="action ${resume ? '' : 'primary'}" data-act="ticket"><b>Билет</b><span>2 вопроса и задача, как на экзамене</span></button>
       <button class="action" data-act="random"><b>Случайный вопрос</b><span>Один теоретический вопрос</span></button>
       <button class="action" data-act="task"><b>Случайная задача</b><span>Новые числа каждый раз</span></button>
@@ -532,6 +533,123 @@ function summary() {
   for (const b of app.querySelectorAll('[data-act]')) b.addEventListener('click', () => ACTIONS[b.dataset.act]());
 }
 
+// ---------- учить: ответы для чтения ----------
+// #/learn — оглавление с поиском; #/learn/q/N, #/learn/t/N — карточка ответа; #/learn/norms — нормы для задач
+
+const LEARN_ORDER = [...THEORY_IDS.map((id) => `q${id}`), ...TASK_IDS.map((id) => `t${id}`), 'norms'];
+const fold = (s) => String(s).toLowerCase().replace(/ё/g, 'е');
+const learnHref = (key) => (key === 'norms' ? '#/learn/norms' : `#/learn/${key[0]}/${key.slice(1)}`);
+const learnTitle = (key) => {
+  if (key === 'norms') return 'Нормы и правила для задач';
+  const id = +key.slice(1);
+  return key[0] === 'q' ? DATA.theory.get(id).question : TASK_TITLES[id];
+};
+
+function learnList() {
+  const prefs = store.loadLearnPrefs();
+  const learned = store.learnedSet();
+  const total = THEORY_IDS.length + TASK_IDS.length;
+  const done = [...learned].filter((k) => LEARN_ORDER.includes(k)).length;
+  render(`
+    <h1>Учить</h1>
+    <p class="muted">Эталонные ответы на все вопросы и задачи. Выучено: ${done} из ${total}.</p>
+    <div class="bar" aria-hidden="true"><i style="width:${Math.round((done / total) * 100)}%"></i></div>
+    <input id="learn-q" type="search" placeholder="Поиск по вопросам и ответам: «бухтина», «0,3 кгс»…" aria-label="Поиск" autocomplete="off">
+    <div class="learn-opts">
+      <label class="check"><input type="checkbox" id="learn-hide" ${prefs.hide ? 'checked' : ''}> Режим карточек: сначала вспомнить, потом открыть ответ</label>
+      <label class="check"><input type="checkbox" id="learn-left"> Только невыученные</label>
+    </div>
+    <div id="learn-list"></div>
+  `, 'Учить');
+  const box = app.querySelector('#learn-list');
+  const qInput = app.querySelector('#learn-q');
+  const leftOnly = app.querySelector('#learn-left');
+  const row = (key, num) => `<li><a href="${learnHref(key)}"><span class="num">${num}</span><span class="title">${esc(learnTitle(key))}</span>${learned.has(key) ? '<span class="learned" aria-label="выучено">✓</span>' : ''}</a></li>`;
+  const draw = () => {
+    const needle = fold(qInput.value.trim());
+    const match = (key) => {
+      if (leftOnly.checked && learned.has(key)) return false;
+      if (!needle) return true;
+      const id = +key.slice(1);
+      const src = key[0] === 'q' ? DATA.theory.get(id) : DATA.practical.get(id);
+      return fold(`${learnTitle(key)} ${src?.reference_answer || ''}`).includes(needle);
+    };
+    const sections = TOPICS.map((t) => {
+      const keys = [...(t.q || []).map((id) => `q${id}`), ...(t.t || []).map((id) => `t${id}`)].filter(match);
+      if (!keys.length) return '';
+      return `<h2>${esc(t.name)}</h2><ul class="rows card">${keys.map((k) => row(k, k[0] === 'q' ? k.slice(1) : `З${k.slice(1)}`)).join('')}</ul>`;
+    }).join('');
+    const normsOk = !leftOnly.checked && (!needle || fold(DATA.common.map((c) => c.title + c.text).join(' ')).includes(needle));
+    box.innerHTML = sections + (normsOk ? `<h2>Справочно</h2><ul class="rows card">${row('norms', '§')}</ul>` : '')
+      || '<p class="muted">Ничего не найдено.</p>';
+  };
+  qInput.addEventListener('input', draw);
+  leftOnly.addEventListener('change', draw);
+  app.querySelector('#learn-hide').addEventListener('change', (e) => store.saveLearnPrefs({ ...prefs, hide: e.target.checked }));
+  draw();
+}
+
+function learnCard(key) {
+  const idx = LEARN_ORDER.indexOf(key);
+  if (idx < 0) return go('#/learn');
+  const prefs = store.loadLearnPrefs();
+  const isNorms = key === 'norms';
+  const kind = key[0];
+  const id = +key.slice(1);
+  let crumb, body, extra = '', practice = '';
+  if (isNorms) {
+    crumb = 'Справочно';
+    body = DATA.common.map((c) => `<h3>${esc(c.title)}</h3><div class="md">${md(c.text)}</div>`).join('');
+  } else if (kind === 'q') {
+    crumb = `Вопрос ${id} · ${esc(topicOf(id))}`;
+    body = `<div class="md">${md(DATA.theory.get(id).reference_answer)}</div>`;
+    const pts = DATA.rubric.get(id)?.points || [];
+    extra = pts.length ? `<details class="reference"><summary>Что проверяет рубрика (${pts.length})</summary>
+      <ul class="pts">${pts.map((p) => `<li style="padding-left:4px">${esc(p.text)}${p.critical ? '<span class="tag">обязательно</span>' : ''}</li>`).join('')}</ul></details>` : '';
+    practice = `<a class="btn primary" href="#/q/${id}">Ответить на этот вопрос</a>`;
+  } else {
+    crumb = `Задача ${id} · Практические задачи`;
+    body = `<div class="md">${md(DATA.practical.get(id)?.reference_answer || '')}</div>`;
+    practice = `<a class="btn primary" href="#/t/${id}">Решить с новыми числами</a>`;
+  }
+  const hidden = prefs.hide && !isNorms;
+  const prev = LEARN_ORDER[idx - 1];
+  const next = LEARN_ORDER[idx + 1];
+  const isLearned = store.learnedSet().has(key);
+  render(`
+    <div class="crumbs"><a href="#/learn">← Учить</a><span>${crumb}</span></div>
+    <h2 tabindex="-1">${esc(learnTitle(key))}</h2>
+    ${hidden ? `<div class="card recall" id="recall">
+        <p class="muted">Вспомните ответ: определения, классификации, цифры и нормы. Можно проговорить вслух.</p>
+        <button class="btn primary" id="show">Показать ответ</button>
+      </div>` : ''}
+    <div id="answer-body" ${hidden ? 'hidden' : ''}>
+      <div class="card">${body}</div>
+      ${extra}
+    </div>
+    <div class="actions">
+      ${isNorms ? '' : `<button class="btn ${isLearned ? '' : 'ghost'}" id="learned" aria-pressed="${isLearned}">${isLearned ? '✓ Выучено' : 'Отметить как выученное'}</button>`}
+      ${practice}
+    </div>
+    <nav class="pager" aria-label="Соседние ответы">
+      ${prev ? `<a class="btn ghost" href="${learnHref(prev)}" title="${esc(learnTitle(prev))}">← Назад</a>` : '<span></span>'}
+      <span class="muted">${idx + 1} / ${LEARN_ORDER.length}</span>
+      ${next ? `<a class="btn ghost" href="${learnHref(next)}" title="${esc(learnTitle(next))}">Дальше →</a>` : '<span></span>'}
+    </nav>
+  `, isNorms ? 'Нормы' : (kind === 'q' ? `Учить: вопрос ${id}` : `Учить: задача ${id}`));
+  app.querySelector('#show')?.addEventListener('click', () => {
+    app.querySelector('#recall').hidden = true;
+    app.querySelector('#answer-body').hidden = false;
+  });
+  app.querySelector('#learned')?.addEventListener('click', (e) => {
+    const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+    store.setLearned(key, on);
+    e.currentTarget.setAttribute('aria-pressed', String(on));
+    e.currentTarget.textContent = on ? '✓ Выучено' : 'Отметить как выученное';
+    e.currentTarget.classList.toggle('ghost', !on);
+  });
+}
+
 // ---------- все вопросы ----------
 
 function list() {
@@ -619,6 +737,9 @@ function route() {
   if (h === '#/run') return run();
   if (h === '#/summary') return summary();
   if (h === '#/list') return list();
+  if (h === '#/learn') return learnList();
+  if (h === '#/learn/norms') return learnCard('norms');
+  if ((m = h.match(/^#\/learn\/([qt])\/(\d+)$/))) return learnCard(m[1] + m[2]);
   if (h === '#/stats') return stats();
   if (h === '#/settings') return settingsScreen();
   return home();
@@ -632,7 +753,12 @@ async function boot() {
       if (!x.ok) throw new Error(`${u}: ${x.status}`);
       return x.json();
     })));
-    DATA = { theory: new Map(q.theory.map((x) => [x.id, x])), rubric: new Map(r.questions.map((x) => [x.id, x])) };
+    DATA = {
+      theory: new Map(q.theory.map((x) => [x.id, x])),
+      rubric: new Map(r.questions.map((x) => [x.id, x])),
+      practical: new Map((q.practical || []).map((x) => [x.id, x])),
+      common: q.practical_common || [],
+    };
   } catch (e) {
     app.innerHTML = `<div class="alert bad">Не удалось загрузить вопросы (${esc(e.message)}). Проверьте подключение и обновите страницу.</div>`;
     return;
