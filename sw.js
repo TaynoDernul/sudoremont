@@ -1,6 +1,7 @@
 // Service worker: приложение и данные кэшируются при первом открытии и дальше работают без сети.
-// При выпуске новой версии увеличьте VERSION — старый кэш удалится.
-const VERSION = 'sr-v5';
+// При выпуске новой версии увеличьте VERSION: браузер увидит новый sw.js, скачает ВСЕ файлы заново
+// одним набором, удалит старый кэш, а открытая страница сама перезагрузится (см. main.js).
+const VERSION = 'sr-v6';
 const ASSETS = [
   './',
   'index.html',
@@ -22,7 +23,13 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(VERSION).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  // cache: 'reload' — мимо HTTP-кэша браузера (GitHub Pages отдаёт max-age=600),
+  // иначе в новый набор могли попасть старые файлы и версии бы перемешались
+  event.waitUntil(
+    caches.open(VERSION)
+      .then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' }))))
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -33,20 +40,21 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Сначала кэш (мгновенно и офлайн), параллельно — обновление из сети для следующего открытия.
+// Только из кэша текущей версии — так все файлы всегда из одного выпуска. Чего нет в кэше — из сети.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   event.respondWith(
     caches.open(VERSION).then(async (cache) => {
       const cached = await cache.match(req, { ignoreSearch: true });
-      const network = fetch(req)
-        .then((res) => {
-          if (res.ok) cache.put(req, res.clone());
-          return res;
-        })
-        .catch(() => cached);
-      return cached || network;
+      if (cached) return cached;
+      try {
+        return await fetch(req);
+      } catch {
+        // офлайн и файла нет — для перехода по страницам отдаём оболочку приложения
+        if (req.mode === 'navigate') return (await cache.match('./')) || Response.error();
+        return Response.error();
+      }
     }),
   );
 });

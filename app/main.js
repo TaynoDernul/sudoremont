@@ -769,7 +769,21 @@ async function boot() {
   updateOnline();
   route();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    // Новая версия встала (sw.js с другим VERSION) — перезагружаемся, чтобы не работать на старом коде.
+    // Черновик ответа лежит в sessionStorage и переживает перезагрузку.
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloading) return;
+      reloading = true;
+      location.reload();
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+      // установленное приложение может висеть открытым днями — проверяем обновление при каждом возврате в него
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') reg.update().catch(() => {});
+      });
+    }).catch(() => {});
   }
 }
 boot();
